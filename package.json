@@ -1,0 +1,27 @@
+{
+  "name": "raktmitra",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RaktMitra - Emergency Blood Donor Coordination Platform",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace=@raktmitra/api\" \"npm run dev --workspace=@raktmitra/web\"",
+    "build": "npm run build --workspace=@raktmitra/shared && npm run build --workspace=@raktmitra/api && npm run build --workspace=@raktmitra/web",
+    "typecheck": "npm run typecheck --workspace=@raktmitra/shared && npm run typecheck --workspace=@raktmitra/api && npm run typecheck --workspace=@raktmitra/web",
+    "lint": "npm run lint --workspace=@raktmitra/web && npm run lint --workspace=@raktmitra/api",
+    "test": "npm run test --workspace=@raktmitra/shared && npm run test --workspace=@raktmitra/api",
+    "prisma:generate": "npm run prisma:generate --workspace=@raktmitra/api",
+    "prisma:migrate": "npm run prisma:migrate --workspace=@raktmitra/api",
+    "prisma:seed": "npm run prisma:seed --workspace=@raktmitra/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

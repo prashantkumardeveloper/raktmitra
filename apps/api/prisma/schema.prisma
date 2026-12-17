@@ -1,0 +1,398 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis]
+}
+
+enum UserRole {
+  DONOR
+  REQUESTER
+  HOSPITAL
+  ADMIN
+}
+
+enum BloodGroup {
+  A_POS
+  A_NEG
+  B_POS
+  B_NEG
+  AB_POS
+  AB_NEG
+  O_POS
+  O_NEG
+}
+
+enum BloodComponent {
+  RBC
+  PLASMA
+  PLATELETS
+}
+
+enum UrgencyLevel {
+  CRITICAL
+  URGENT
+  STANDARD
+}
+
+enum RequestStatus {
+  OPEN
+  WAVE_1
+  WAVE_2
+  ESCALATED
+  MATCHED
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+enum MatchStatus {
+  NOTIFIED
+  ACCEPTED
+  ON_THE_WAY
+  DECLINED
+  CANCELLED
+  COMPLETED
+  EXPIRED
+}
+
+enum EligibilityStatus {
+  ELIGIBLE
+  PENDING_VERIFICATION
+  INELIGIBLE_AGE
+  INELIGIBLE_INTERVAL
+  TEMPORARILY_DEFERRED
+}
+
+enum HospitalVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  SMS
+  PUSH
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  SKIPPED_UNCONFIGURED
+  FAILED
+}
+
+enum ReportCategory {
+  SPAM
+  FAKE_REQUEST
+  ABUSIVE_BEHAVIOR
+  PRIVACY_CONCERN
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique @db.VarChar(180)
+  passwordHash    String    @map("password_hash")
+  fullName        String    @map("full_name") @db.VarChar(120)
+  phone           String    @unique @db.VarChar(20)
+  role            UserRole
+  isActive        Boolean   @default(true) @map("is_active")
+  isBlocked       Boolean   @default(false) @map("is_blocked")
+  blockedReason   String?   @map("blocked_reason")
+  deletedAt       DateTime? @map("deleted_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  donorProfile    DonorProfile?
+  patientProfile  PatientProfile?
+  hospital        Hospital?
+  bloodRequests   BloodRequest[]  @relation("RequesterRequests")
+  notifications   Notification[]
+  reportsFiled    Report[]        @relation("Reporter")
+  reportsAgainst  Report[]        @relation("ReportedUser")
+  auditLogs       AuditLog[]      @relation("AuditActor")
+  consents        UserConsent[]
+
+  @@index([role, isActive, isBlocked])
+  @@map("users")
+}
+
+model DonorProfile {
+  id                        String                              @id @default(uuid()) @db.Uuid
+  userId                    String                              @unique @map("user_id") @db.Uuid
+  bloodGroup                BloodGroup                          @map("blood_group")
+  dateOfBirth               DateTime                            @map("date_of_birth")
+  city                      String                              @db.VarChar(100)
+  areaLabel                 String                              @map("area_label") @db.VarChar(120)
+  latitude                  Float
+  longitude                 Float
+  coarseLatitude            Float                               @map("coarse_latitude")
+  coarseLongitude           Float                               @map("coarse_longitude")
+  locationGeog              Unsupported("geography(Point,4326)")? @map("location_geog")
+  isAvailable               Boolean                             @default(true) @map("is_available")
+  lastDonationDate          DateTime?                           @map("last_donation_date")
+  isFirstTimeDonorConfirmed Boolean                             @default(false) @map("is_first_time_donor_confirmed")
+  medicalInfoVerified       Boolean                             @default(true) @map("medical_info_verified")
+  temporaryDeferralUntil    DateTime?                           @map("temporary_deferral_until")
+  deferralReason            String?                             @map("deferral_reason") @db.VarChar(240)
+  eligibilityStatus         EligibilityStatus                   @default(PENDING_VERIFICATION) @map("eligibility_status")
+  eligibilityRuleVersion    Int?                                @map("eligibility_rule_version")
+  eligibilityEvaluatedAt    DateTime?                           @map("eligibility_evaluated_at")
+  historicalResponseRate    Float                               @default(0.75) @map("historical_response_rate")
+  totalDonationsCount       Int                                 @default(0) @map("total_donations_count")
+  pushSubscriptionJson      String?                             @map("push_subscription_json")
+  createdAt                 DateTime                            @default(now()) @map("created_at")
+  updatedAt                 DateTime                            @updatedAt @map("updated_at")
+
+  user                      User                                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matches                   DonorMatch[]
+  donations                 Donation[]
+
+  @@index([bloodGroup, isAvailable, eligibilityStatus])
+  @@index([city])
+  @@map("donor_profiles")
+}
+
+model PatientProfile {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @unique @map("user_id") @db.Uuid
+  city              String   @db.VarChar(100)
+  relationToPatient String   @map("relation_to_patient") @db.VarChar(80)
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("patient_profiles")
+}
+
+model Hospital {
+  id                 String                              @id @default(uuid()) @db.Uuid
+  userId             String                              @unique @map("user_id") @db.Uuid
+  hospitalName       String                              @map("hospital_name") @db.VarChar(160)
+  registrationNumber String                              @unique @map("registration_number") @db.VarChar(80)
+  bloodBankLicenseNo String?                             @map("blood_bank_license_no") @db.VarChar(80)
+  address            String                              @db.VarChar(250)
+  city               String                              @db.VarChar(100)
+  latitude           Float
+  longitude          Float
+  locationGeog       Unsupported("geography(Point,4326)")? @map("location_geog")
+  verificationStatus HospitalVerificationStatus          @default(PENDING) @map("verification_status")
+  verifiedAt         DateTime?                           @map("verified_at")
+  verifiedByAdminId  String?                             @map("verified_by_admin_id") @db.Uuid
+  createdAt          DateTime                            @default(now()) @map("created_at")
+  updatedAt          DateTime                            @updatedAt @map("updated_at")
+
+  user               User                                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bloodRequests      BloodRequest[]
+
+  @@index([city, verificationStatus])
+  @@map("hospitals")
+}
+
+model BloodRequest {
+  id                   String                              @id @default(uuid()) @db.Uuid
+  requesterId          String                              @map("requester_id") @db.Uuid
+  hospitalId           String?                             @map("hospital_id") @db.Uuid
+  patientName          String                              @map("patient_name") @db.VarChar(120)
+  bloodGroup           BloodGroup                          @map("blood_group")
+  component            BloodComponent                      @default(RBC)
+  unitsRequired        Int                                 @map("units_required")
+  hospitalName         String                              @map("hospital_name") @db.VarChar(160)
+  hospitalAddress      String                              @map("hospital_address") @db.VarChar(250)
+  city                 String                              @db.VarChar(100)
+  latitude             Float
+  longitude            Float
+  locationGeog         Unsupported("geography(Point,4326)")? @map("location_geog")
+  requiredDate         DateTime                            @map("required_date")
+  urgency              UrgencyLevel
+  attendantName        String                              @map("attendant_name") @db.VarChar(120)
+  attendantPhone       String                              @map("attendant_phone") @db.VarChar(20)
+  notes                String?
+  hospitalVerified     Boolean                             @default(false) @map("hospital_verified")
+  status               RequestStatus                       @default(OPEN)
+  currentWave          Int                                 @default(1) @map("current_wave")
+  searchRadiusKm       Float                               @default(5) @map("search_radius_km")
+  duplicateFingerprint String                              @map("duplicate_fingerprint") @db.VarChar(128)
+  expiresAt            DateTime                            @map("expires_at")
+  createdAt            DateTime                            @default(now()) @map("created_at")
+  updatedAt            DateTime                            @updatedAt @map("updated_at")
+
+  requester            User                                @relation("RequesterRequests", fields: [requesterId], references: [id], onDelete: Cascade)
+  hospital             Hospital?                           @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+  matches              DonorMatch[]
+  donations            Donation[]
+  notifications        Notification[]
+  reports              Report[]
+
+  @@index([status, bloodGroup, city])
+  @@index([duplicateFingerprint, createdAt])
+  @@index([requesterId])
+  @@map("blood_requests")
+}
+
+model DonorMatch {
+  id                  String      @id @default(uuid()) @db.Uuid
+  requestId           String      @map("request_id") @db.Uuid
+  donorProfileId      String      @map("donor_profile_id") @db.Uuid
+  waveNumber          Int         @map("wave_number")
+  distanceKm          Float       @map("distance_km")
+  rankingScore        Float       @map("ranking_score")
+  rankingModel        String      @default("rule-based-v1") @map("ranking_model") @db.VarChar(60)
+  status              MatchStatus @default(NOTIFIED)
+  contactRevealed     Boolean     @default(false) @map("contact_revealed")
+  responseNote        String?     @map("response_note") @db.VarChar(300)
+  notifiedAt          DateTime    @default(now()) @map("notified_at")
+  respondedAt         DateTime?   @map("responded_at")
+  onTheWayAt          DateTime?   @map("on_the_way_at")
+  cancelledAt         DateTime?   @map("cancelled_at")
+  createdAt           DateTime    @default(now()) @map("created_at")
+  updatedAt           DateTime    @updatedAt @map("updated_at")
+
+  request             BloodRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  donorProfile        DonorProfile @relation(fields: [donorProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, donorProfileId])
+  @@index([donorProfileId, status])
+  @@index([requestId, status])
+  @@map("donor_matches")
+}
+
+model Donation {
+  id                   String       @id @default(uuid()) @db.Uuid
+  donorProfileId       String       @map("donor_profile_id") @db.Uuid
+  requestId            String?      @map("request_id") @db.Uuid
+  bloodGroup           BloodGroup   @map("blood_group")
+  unitsDonated         Int          @default(1) @map("units_donated")
+  hospitalName         String       @map("hospital_name") @db.VarChar(160)
+  donatedAt            DateTime     @default(now()) @map("donated_at")
+  eligibilityRuleVer   Int?         @map("eligibility_rule_version")
+  verifiedByHospital   Boolean      @default(false) @map("verified_by_hospital")
+  createdAt            DateTime     @default(now()) @map("created_at")
+
+  donorProfile         DonorProfile @relation(fields: [donorProfileId], references: [id], onDelete: Cascade)
+  request              BloodRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+
+  @@index([donorProfileId, donatedAt])
+  @@map("donations")
+}
+
+model EligibilityRule {
+  id                       String   @id @default(uuid()) @db.Uuid
+  version                  Int      @unique
+  name                     String   @db.VarChar(120)
+  minAgeYears              Int      @map("min_age_years")
+  maxAgeYears              Int      @map("max_age_years")
+  minDonationIntervalDays  Int      @map("min_donation_interval_days")
+  approvedByMedicalAdvisor String   @map("approved_by_medical_advisor") @db.VarChar(120)
+  notes                    String?
+  isActive                 Boolean  @default(true) @map("is_active")
+  effectiveFrom            DateTime @default(now()) @map("effective_from")
+  createdByAdminId         String?  @map("created_by_admin_id") @db.Uuid
+  createdAt                DateTime @default(now()) @map("created_at")
+
+  @@index([isActive, version])
+  @@map("eligibility_rules")
+}
+
+model Notification {
+  id             String              @id @default(uuid()) @db.Uuid
+  userId         String              @map("user_id") @db.Uuid
+  requestId      String?             @map("request_id") @db.Uuid
+  channel        NotificationChannel
+  status         NotificationStatus  @default(QUEUED)
+  waveNumber     Int                 @default(1) @map("wave_number")
+  idempotencyKey String              @unique @map("idempotency_key") @db.VarChar(160)
+  title          String              @db.VarChar(160)
+  body           String
+  providerMeta   String?             @map("provider_meta")
+  readAt         DateTime?           @map("read_at")
+  createdAt      DateTime            @default(now()) @map("created_at")
+
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  request        BloodRequest?       @relation(fields: [requestId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([requestId, waveNumber])
+  @@map("notifications")
+}
+
+model Report {
+  id            String         @id @default(uuid()) @db.Uuid
+  reporterId    String         @map("reporter_id") @db.Uuid
+  targetUserId  String?        @map("target_user_id") @db.Uuid
+  requestId     String?        @map("request_id") @db.Uuid
+  category      ReportCategory
+  description   String
+  status        ReportStatus   @default(OPEN)
+  adminNotes    String?        @map("admin_notes")
+  resolvedAt    DateTime?      @map("resolved_at")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  reporter      User           @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetUser    User?          @relation("ReportedUser", fields: [targetUserId], references: [id], onDelete: SetNull)
+  request       BloodRequest?  @relation(fields: [requestId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@map("reports")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(100)
+  entityType  String   @map("entity_type") @db.VarChar(80)
+  entityId    String?  @map("entity_id") @db.VarChar(80)
+  metadata    Json?
+  ipAddress   String?  @map("ip_address") @db.VarChar(64)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  actor       User?    @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model UserConsent {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  consentType       String    @map("consent_type") @db.VarChar(80)
+  consentVersion    String    @map("consent_version") @db.VarChar(32)
+  granted           Boolean   @default(true)
+  dataRetentionDays Int       @default(365) @map("data_retention_days")
+  grantedAt         DateTime  @default(now()) @map("granted_at")
+  revokedAt         DateTime? @map("revoked_at")
+
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, consentType])
+  @@map("user_consents")
+}
+
+model SupportTicket {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(120)
+  email     String   @db.VarChar(180)
+  subject   String   @db.VarChar(150)
+  message   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("support_tickets")
+}
