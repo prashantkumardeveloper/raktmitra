@@ -86,7 +86,15 @@ export class BullMQWaveBackend implements IWaveJobBackend {
     redisUrl: string,
     private readonly handler: (data: WaveJobData) => Promise<void>,
   ) {
-    this.connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
+    const isTls = redisUrl.startsWith('rediss://');
+    this.connection = new Redis(redisUrl, {
+      maxRetriesPerRequest: null,
+      enableReadyCheck: false,
+      ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
+    });
+    this.connection.on('error', (err) => {
+      logger.warn('Redis connection error in BullMQ backend', { error: err.message });
+    });
     this.queue = new Queue<WaveJobData>('raktmitra-notification-waves', {
       connection: this.connection,
       defaultJobOptions: {
@@ -152,9 +160,11 @@ export class WaveOrchestrator {
   ) {
     if (customBackend) {
       this.backend = customBackend;
-    } else if (env.REDIS_URL && env.NODE_ENV !== 'test') {
+    } else if (env.effectiveRedisUrl && env.NODE_ENV !== 'test') {
       try {
-        this.backend = new BullMQWaveBackend(env.REDIS_URL, (job) => this.handleWaveJob(job));
+        this.backend = new BullMQWaveBackend(env.effectiveRedisUrl, (job) =>
+          this.handleWaveJob(job),
+        );
         logger.info('BullMQ wave scheduler connected to Redis');
       } catch (err) {
         logger.warn('Redis unavailable for BullMQ; falling back to in-process timer backend', {
@@ -165,6 +175,33 @@ export class WaveOrchestrator {
     } else {
       this.backend = new InProcessTimerWaveBackend((job) => this.handleWaveJob(job));
     }
+  }
+
+  /**
+   * Database-backed idempotent sweep for serverless environments (e.g. Vercel Cron/Schedules)
+   * ensuring wave escalations & expirations run reliably even if instances scale to zero.
+   */
+  async processDueWaves(): Promise<{ processed: number }> {
+    const active = await this.repo.listBloodRequests({
+      status: ['OPEN', 'WAVE_1', 'WAVE_2', 'ESCALATED', 'MATCHED'],
+    });
+    const now = Date.now();
+    let processed = 0;
+
+    for (const req of active) {
+      const ageMs = now - req.createdAt.getTime();
+      if (now >= req.expiresAt.getTime()) {
+        await this.handleWaveJob({ requestId: req.id, jobType: 'EXPIRE' });
+        processed += 1;
+      } else if (req.currentWave < 3 && ageMs >= this.config.wave1WaitMs + this.config.wave2WaitMs) {
+        await this.handleWaveJob({ requestId: req.id, jobType: 'ESCALATE' });
+        processed += 1;
+      } else if (req.currentWave < 2 && ageMs >= this.config.wave1WaitMs) {
+        await this.handleWaveJob({ requestId: req.id, jobType: 'WAVE_2' });
+        processed += 1;
+      }
+    }
+    return { processed };
   }
 
   async startRequestWaves(requestId: string): Promise<{ notifiedCount: number }> {

@@ -8,6 +8,8 @@ const envSchema = z.object({
   STORAGE_DRIVER: z.enum(['prisma', 'memory']).default('prisma'),
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),
+  KV_URL: z.string().optional(),
+  CRON_SECRET: z.string().optional(),
   JWT_SECRET: z
     .string()
     .min(16)
@@ -54,7 +56,8 @@ if (parsed.NODE_ENV === 'production') {
 
 export const env = {
   ...parsed,
+  effectiveRedisUrl: parsed.REDIS_URL || parsed.KV_URL || undefined,
   corsOriginList: parsed.CORS_ORIGINS.split(',')
-    .map((o) => o.trim())
+    .map((o) => o.trim().replace(/\/+$/, ''))
     .filter(Boolean),
 };

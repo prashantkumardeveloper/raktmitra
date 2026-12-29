@@ -65,9 +65,14 @@ export async function apiFetch<T>(
 }
 
 export function createRealtimeSocket(token?: string | null): Socket {
-  return io(getWsBaseUrl(), {
+  const wsUrl = getWsBaseUrl();
+  const isRemoteHttps = wsUrl.startsWith('https://') || wsUrl.startsWith('wss://');
+  return io(wsUrl, {
     auth: token ? { token } : undefined,
-    transports: ['websocket', 'polling'],
+    // Vercel Fluid Compute requires direct WebSocket transport (no HTTP long-polling across instances)
+    transports: isRemoteHttps ? ['websocket'] : ['websocket', 'polling'],
+    reconnectionAttempts: 10,
+    reconnectionDelay: 1500,
   });
 }
 

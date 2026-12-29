@@ -27,6 +27,8 @@ Thumbs.db
 # Prisma generated client artifacts (regenerated via prisma generate)
 prisma/generated/
 
-# IDE
+# IDE & Vercel local link state
 .vscode/
 .idea/
+.vercel/
+

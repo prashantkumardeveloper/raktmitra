@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { PrismaClient, BloodGroup, UserRole, UrgencyLevel, RequestStatus, HospitalVerificationStatus } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { evaluateDonorEligibility } from '@raktmitra/shared';

@@ -62,7 +62,22 @@ export function createApp(options: {
       service: 'raktmitra-api',
       timestamp: new Date().toISOString(),
       providers: notifications.getProviderCapabilities(),
+      queueMode: env.effectiveRedisUrl ? 'bullmq-redis' : 'db-sweep+in-process',
     });
+  });
+
+  app.get('/api/internal/process-waves', async (req, res, next) => {
+    try {
+      const secret = env.CRON_SECRET;
+      if (secret && req.headers.authorization !== `Bearer ${secret}`) {
+        res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } });
+        return;
+      }
+      const result = await waves.processDueWaves();
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      next(err);
+    }
   });
 
   app.use('/api/auth', createAuthRouter(options.repo));
