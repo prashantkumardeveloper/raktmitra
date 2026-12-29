@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../src/app.js';
+import { createApp } from '../src/appFactory.js';
 import { MemoryRepository } from '../src/db/memoryRepository.js';
 import { NoopRealtimeBus } from '../src/socket/socketServer.js';
 import type { WaveSchedulerConfig } from '../src/queue/waveScheduler.js';

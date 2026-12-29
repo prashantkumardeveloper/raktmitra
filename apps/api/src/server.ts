@@ -3,7 +3,7 @@ import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { createRepository } from './db/index.js';
 import { SocketIORealtimeBus } from './socket/socketServer.js';
-import { createApp } from './app.js';
+import { createApp } from './appFactory.js';
 
 async function bootstrap() {
   const repo = await createRepository();

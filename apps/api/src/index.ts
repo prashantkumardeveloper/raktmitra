@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { PrismaPostGISRepository } from './db/prismaRepository.js';
 import { SocketIORealtimeBus } from './socket/socketServer.js';
-import { createApp } from './app.js';
+import { createApp } from './appFactory.js';
 
 const repo = new PrismaPostGISRepository();
 const httpServer = createServer();

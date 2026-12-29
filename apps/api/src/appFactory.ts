@@ -47,7 +47,7 @@ export function createApp(options: {
   app.use(
     cors({
       origin: (origin, callback) => {
-        if (!origin || env.corsOriginList.includes(origin)) {
+        if (!origin || env.corsOriginList.includes(origin.replace(/\/+$/, ''))) {
           callback(null, true);
         } else {
           callback(new Error('Origin not allowed by CORS'));
@@ -59,6 +59,15 @@ export function createApp(options: {
   app.use(express.json({ limit: '512kb' }));
   app.use(sanitizeBodyMiddleware);
   app.use(globalRateLimiter);
+
+  app.get('/', (_req, res) => {
+    res.json({
+      service: 'raktmitra-api',
+      status: 'ok',
+      health: '/health',
+      stats: '/api/public/stats',
+    });
+  });
 
   app.get('/health', (_req, res) => {
     res.json({
