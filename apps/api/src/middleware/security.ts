@@ -159,7 +159,19 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
   });
 }
 
-export const globalRateLimiter = rateLimit({
+const createRateLimit = (
+  typeof rateLimit === 'function'
+    ? rateLimit
+    : (rateLimit as unknown as { default: (opts: Record<string, unknown>) => unknown }).default
+) as (opts: {
+  windowMs: number;
+  max: number;
+  standardHeaders: boolean;
+  legacyHeaders: boolean;
+  message: unknown;
+}) => (req: Request, res: Response, next: NextFunction) => void;
+
+export const globalRateLimiter = createRateLimit({
   windowMs: 15 * 60 * 1000,
   max: env.NODE_ENV === 'test' ? 10000 : 300,
   standardHeaders: true,
@@ -167,7 +179,7 @@ export const globalRateLimiter = rateLimit({
   message: { error: { code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.' } },
 });
 
-export const authRateLimiter = rateLimit({
+export const authRateLimiter = createRateLimit({
   windowMs: 15 * 60 * 1000,
   max: env.NODE_ENV === 'test' ? 5000 : 30,
   standardHeaders: true,
@@ -177,7 +189,7 @@ export const authRateLimiter = rateLimit({
   },
 });
 
-export const requestCreationLimiter = rateLimit({
+export const requestCreationLimiter = createRateLimit({
   windowMs: 60 * 60 * 1000,
   max: env.NODE_ENV === 'test' ? 5000 : 12,
   standardHeaders: true,
