@@ -8,6 +8,13 @@
 
   <h1>RaktMitra</h1>
   <p><strong>Every Drop Counts. Every Connection Saves Lives.</strong></p>
+
+  <p>
+    <a href="https://raktmitra-one.vercel.app" target="_blank" rel="noopener noreferrer">
+      <img src="https://img.shields.io/badge/Live_Demo-Visit_RaktMitra-B91C1C?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Demo - Visit RaktMitra" />
+    </a>
+  </p>
+
   <p>
     An emergency blood donor coordination platform connecting patients and hospitals with eligible nearby blood donors using PostGIS geospatial matching, BullMQ multi-wave escalation, and real-time Socket.IO updates.
   </p>
@@ -26,7 +33,22 @@
 
 ---
 
+## 🚀 Live Demo
+
+Experience **RaktMitra** live:
+
+- **Production Application**: [Visit RaktMitra – Live Application](https://raktmitra-one.vercel.app)
+- **Backend API Health**: [https://raktmitra-api.vercel.app/health](https://raktmitra-api.vercel.app/health)
+- **Hosting Architecture**:
+  - **Frontend (`apps/web`)**: Next.js 15 App Router deployed on Vercel (`raktmitra`)
+  - **Backend (`apps/api`)**: Express REST API + Socket.IO WebSockets deployed on Vercel Functions with Fluid Compute (`raktmitra-api`)
+  - **Database**: Managed Neon PostgreSQL 16 + PostGIS (`raktmitra-db`)
+  - **Queue / Wave Escalation**: BullMQ + Redis architecture (`REDIS_URL`) paired with PostgreSQL-backed idempotent wave sweep (`GET /api/internal/process-waves`)
+
+---
+
 ## Table of Contents
+- [Live Demo](#-live-demo)
 - [Project Overview](#project-overview)
 - [Real-World Problem Statement](#real-world-problem-statement)
 - [Proposed Solution](#proposed-solution)
